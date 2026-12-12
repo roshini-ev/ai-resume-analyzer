@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}About Project | AI Resume Analyzer{% endblock %}
+{% block page_heading %}About AI Resume Analyzer{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Project Overview</h3>
+      <span class="badge badge-purple">CSE Mini Project</span>
+    </div>
+    <p style="font-size: 0.92rem; color: var(--navy-700); margin-bottom: 0.85rem;">
+      <strong>AI Resume Analyzer (ResumeIQ)</strong> is a local-first, zero-cost web application that helps students and job seekers evaluate their resumes, identify skill gaps against target job descriptions, and receive actionable improvement recommendations.
+    </p>
+    <p style="font-size: 0.92rem; color: var(--navy-700);">
+      All parsing, NLP extraction, TF-IDF similarity scoring, and PDF report generation run locally in Python without requiring any paid external APIs.
+    </p>
+    <div class="disclaimer-box">
+      <strong>Assessment Disclaimer:</strong> Resume scores and job compatibility percentages are indicative automated assessments based on keyword coverage, section structure, and TF-IDF similarity — not guaranteed hiring predictions.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Technology Stack</h3>
+    </div>
+    <ul style="padding-left: 1.2rem; font-size: 0.92rem; color: var(--navy-700);">
+      <li style="margin-bottom: 0.45rem;"><strong>Backend:</strong> Python, Flask, Gunicorn</li>
+      <li style="margin-bottom: 0.45rem;"><strong>Resume Parsing:</strong> PyMuPDF (PDF) &amp; python-docx (DOCX)</li>
+      <li style="margin-bottom: 0.45rem;"><strong>AI / ML &amp; NLP:</strong> Scikit-learn (TF-IDF + Cosine Similarity), regex &amp; rule-based entity/section extraction</li>
+      <li style="margin-bottom: 0.45rem;"><strong>Database:</strong> SQLite (resumes, analyses, job_comparisons)</li>
+      <li style="margin-bottom: 0.45rem;"><strong>Frontend &amp; Charts:</strong> HTML5, CSS3, Vanilla JavaScript, Chart.js</li>
+      <li><strong>PDF Reports:</strong> ReportLab</li>
+    </ul>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">100-Point Scoring Rubric</h3>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Category</th>
+          <th>Max Points</th>
+          <th>Evaluation Criteria</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>Technical Skills</strong></td><td>25</td><td>Skill breadth, multi-category diversity, programming languages</td></tr>
+        <tr><td><strong>Projects</strong></td><td>20</td><td>Project count, action verbs, measurable impact</td></tr>
+        <tr><td><strong>Experience &amp; Internships</strong></td><td>20</td><td>Internships/roles detected, action verbs, quantified outcomes</td></tr>
+        <tr><td><strong>Education</strong></td><td>15</td><td>Education section, degree recognition, GPA/CGPA presence</td></tr>
+        <tr><td><strong>Certifications &amp; Awards</strong></td><td>10</td><td>Verified courses, certificates, hackathons, honors</td></tr>
+        <tr><td><strong>Formatting &amp; Completeness</strong></td><td>10</td><td>Word count balance, contact info, GitHub/LinkedIn, bullet structure</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}AI Resume Analyzer{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-logo">AI</div>
+        <div>
+          <div class="brand-title">ResumeIQ</div>
+          <div class="brand-subtitle">AI Resume Analyzer</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="{{ url_for('dashboard_page') }}" class="nav-link {% if active_page == 'dashboard' %}active{% endif %}">
+          <span class="nav-icon">📊</span>
+          <span>Dashboard</span>
+        </a>
+        <a href="{{ url_for('upload_page') }}" class="nav-link {% if active_page == 'upload' %}active{% endif %}">
+          <span class="nav-icon">📤</span>
+          <span>Upload Resume</span>
+        </a>
+        <a href="{{ url_for('analysis_page') }}" class="nav-link {% if active_page == 'analysis' %}active{% endif %}">
+          <span class="nav-icon">🧠</span>
+          <span>Resume Analysis</span>
+        </a>
+        <a href="{{ url_for('job_match_page') }}" class="nav-link {% if active_page == 'job_match' %}active{% endif %}">
+          <span class="nav-icon">🎯</span>
+          <span>Job Matching</span>
+        </a>
+        <a href="{{ url_for('history_page') }}" class="nav-link {% if active_page == 'history' %}active{% endif %}">
+          <span class="nav-icon">🗂️</span>
+          <span>Analysis History</span>
+        </a>
+        <a href="{{ url_for('about_page') }}" class="nav-link {% if active_page == 'about' %}active{% endif %}">
+          <span class="nav-icon">ℹ️</span>
+          <span>About Project</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="privacy-badge">
+          <span class="dot-green"></span>
+          <span>Local NLP &bull; Privacy Safe</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation">&#9776;</button>
+        <div class="topbar-title">{% block page_heading %}Dashboard{% endblock %}</div>
+        <div class="topbar-actions">
+          <a href="{{ url_for('upload_page') }}" class="btn btn-primary btn-sm">+ Analyze Resume</a>
+        </div>
+      </header>
+
+      <main class="content-area">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

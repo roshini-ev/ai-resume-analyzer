@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+{% block title %}Upload Resume | AI Resume Analyzer{% endblock %}
+{% block page_heading %}Upload Resume{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Upload PDF or DOCX Resume</h3>
+      <span class="badge badge-purple">Max 5 MB</span>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <div class="dropzone-icon">📄</div>
+      <h4>Drag &amp; drop your resume here</h4>
+      <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0.4rem 0 1rem;">
+        Supports text-based <strong>.PDF</strong> and <strong>.DOCX</strong> files up to 5 MB
+      </p>
+      <input type="file" id="resumeInput" accept=".pdf,.docx" class="hidden" />
+      <button type="button" class="btn btn-primary" id="browseBtn">Choose File</button>
+    </div>
+
+    <div id="selectedFileBox" class="hidden" style="margin-top: 1rem; padding: 0.85rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 10px; display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <strong id="selectedFileName">resume.pdf</strong>
+        <div id="selectedFileSize" style="font-size: 0.8rem; color: var(--text-muted);"></div>
+      </div>
+      <button type="button" class="btn btn-primary" id="analyzeBtn">Run AI Analysis</button>
+    </div>
+
+    <div id="loadingBox" class="loading-box hidden">
+      <div class="spinner"></div>
+      <div style="font-weight: 600; color: var(--navy-900);">Extracting text &amp; running NLP analysis...</div>
+      <div style="font-size: 0.82rem; color: var(--text-muted);">Detecting skills, sections, and computing score</div>
+    </div>
+
+    <div class="disclaimer-box">
+      <strong>Privacy Notice:</strong> Uploaded resume files are parsed in temporary storage and immediately deleted after text extraction. Only structured analysis results are stored locally in SQLite.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Extracted Resume Content</h3>
+      <span class="badge badge-navy" id="wordCountBadge">Waiting for upload</span>
+    </div>
+
+    <div id="previewEmpty" class="empty-state">
+      Upload and analyze a resume to review the automatically extracted text here before exploring the full report.
+    </div>
+
+    <div id="previewResult" class="hidden">
+      <div class="extracted-preview" id="extractedTextBox"></div>
+      <div style="margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.65rem;">
+        <a id="viewReportLink" href="#" class="btn btn-primary">Open Full Analysis Report</a>
+        <a id="matchJdLink" href="#" class="btn btn-secondary">Match Job Description</a>
+        <a id="downloadPdfLink" href="#" class="btn btn-secondary">Download PDF Report</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const dropzone = document.getElementById("dropzone");
+const resumeInput = document.getElementById("resumeInput");
+const browseBtn = document.getElementById("browseBtn");
+const selectedFileBox = document.getElementById("selectedFileBox");
+const selectedFileName = document.getElementById("selectedFileName");
+const selectedFileSize = document.getElementById("selectedFileSize");
+const analyzeBtn = document.getElementById("analyzeBtn");
+const loadingBox = document.getElementById("loadingBox");
+
+let selectedFile = null;
+const MAX_SIZE = 5 * 1024 * 1024;
+
+browseBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  resumeInput.click();
+});
+
+dropzone.addEventListener("click", () => resumeInput.click());
+
+dropzone.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropzone.classList.add("dragover");
+});
+
+dropzone.addEventListener("dragleave", () => {
+  dropzone.classList.remove("dragover");
+});
+
+dropzone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropzone.classList.remove("dragover");
+  if (e.dataTransfer.files.length) {
+    handleFileSelection(e.dataTransfer.files[0]);
+  }
+});
+
+resumeInput.addEventListener("change", () => {
+  if (resumeInput.files.length) {
+    handleFileSelection(resumeInput.files[0]);
+  }
+});
+
+function handleFileSelection(file) {
+  const name = file.name.toLowerCase();
+  if (!name.endsWith(".pdf") && !name.endsWith(".docx")) {
+    showToast("Invalid file type. Please upload a .pdf or .docx file.", "error");
+    return;
+  }
+  if (file.size === 0) {
+    showToast("The selected file is empty (0 bytes).", "error");
+    return;
+  }
+  if (file.size > MAX_SIZE) {
+    showToast("File exceeds 5 MB limit.", "error");
+    return;
+  }
+  selectedFile = file;
+  selectedFileName.textContent = file.name;
+  selectedFileSize.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+  selectedFileBox.classList.remove("hidden");
+}
+
+analyzeBtn.addEventListener("click", async () => {
+  if (!selectedFile) {
+    showToast("Please select a resume file first.", "error");
+    return;
+  }
+
+  const formData = new FormData();
+  formData.append("resume", selectedFile);
+
+  analyzeBtn.disabled = true;
+  loadingBox.classList.remove("hidden");
+
+  try {
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Resume analysis failed.");
+    }
+
+    document.getElementById("previewEmpty").classList.add("hidden");
+    document.getElementById("previewResult").classList.remove("hidden");
+    document.getElementById("extractedTextBox").textContent = data.extracted_text;
+    document.getElementById("wordCountBadge").textContent = `${data.analysis.word_count} words • Score: ${data.scores.overall_score}/100`;
+
+    document.getElementById("viewReportLink").href = `/analysis/${data.analysis_id}`;
+    document.getElementById("matchJdLink").href = `/job-match?analysis_id=${data.analysis_id}`;
+    document.getElementById("downloadPdfLink").href = `/api/report/${data.analysis_id}/pdf`;
+
+    showToast("Resume analyzed successfully!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    analyzeBtn.disabled = false;
+    loadingBox.classList.add("hidden");
+  }
+});
+</script>
+{% endblock %}

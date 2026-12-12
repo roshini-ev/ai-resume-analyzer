@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Analysis History | AI Resume Analyzer{% endblock %}
+{% block page_heading %}Analysis History{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Saved Resume Analyses</h3>
+    <input type="text" id="historySearch" class="form-control" style="max-width: 280px;" placeholder="Filter by candidate or file..." />
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Candidate</th>
+          <th>Resume File</th>
+          <th>Skills</th>
+          <th>Score</th>
+          <th>Date</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="historyBody">
+        <tr><td colspan="7" class="empty-state">Loading analysis history...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allRecords = [];
+
+async function loadHistory() {
+  try {
+    const res = await fetch("/api/history");
+    const data = await res.json();
+    if (!data.success) throw new Error("Failed to load history.");
+    allRecords = data.analyses;
+    renderHistory(allRecords);
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+function renderHistory(records) {
+  const tbody = document.getElementById("historyBody");
+  if (!records.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No saved analyses found. <a href="/upload">Upload a resume</a> to get started.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = records.map((r) => `
+    <tr>
+      <td>#${r.id}</td>
+      <td><strong>${escapeHtml(r.candidate_name)}</strong><br><small style="color: var(--text-muted);">${escapeHtml(r.email || "")}</small></td>
+      <td>${escapeHtml(r.filename)} <span class="badge badge-navy">${escapeHtml(r.file_type)}</span></td>
+      <td>${r.skills_count} detected</td>
+      <td><span class="badge ${scoreBadgeClass(r.overall_score)}">${r.overall_score} / 100</span></td>
+      <td>${escapeHtml(r.created_at)}</td>
+      <td style="display: flex; gap: 0.4rem; flex-wrap: wrap;">
+        <a href="/analysis/${r.id}" class="btn btn-secondary btn-sm">Open</a>
+        <a href="/job-match?analysis_id=${r.id}" class="btn btn-primary btn-sm">Match JD</a>
+        <a href="/api/report/${r.id}/pdf" class="btn btn-secondary btn-sm">PDF</a>
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteRecord(${r.id})">Delete</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+async function deleteRecord(id) {
+  if (!confirm(`Delete analysis #${id} permanently?`)) return;
+  try {
+    const res = await fetch(`/api/history/${id}`, { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Delete failed.");
+    showToast("Analysis deleted.", "success");
+    loadHistory();
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+}
+
+document.getElementById("historySearch").addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  const filtered = allRecords.filter((r) =>
+    r.candidate_name.toLowerCase().includes(q) || r.filename.toLowerCase().includes(q)
+  );
+  renderHistory(filtered);
+});
+
+document.addEventListener("DOMContentLoaded", loadHistory);
+</script>
+{% endblock %}

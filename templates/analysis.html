@@ -1,0 +1,260 @@
+{% extends "base.html" %}
+{% block title %}Resume Analysis | AI Resume Analyzer{% endblock %}
+{% block page_heading %}Resume Analysis Report{% endblock %}
+
+{% block content %}
+{% if not analysis_id %}
+<div class="card empty-state">
+  <h3>No Resume Analysis Available</h3>
+  <p style="margin: 0.6rem 0 1.2rem;">Upload a PDF or DOCX resume to generate a detailed AI analysis report.</p>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-primary">Upload Resume</a>
+</div>
+{% else %}
+<div id="analysisLoading" class="card loading-box">
+  <div class="spinner"></div>
+  <div>Loading analysis report...</div>
+</div>
+
+<div id="analysisContent" class="hidden">
+  <!-- Top Summary Banner -->
+  <div class="card" style="margin-bottom: 1.5rem;">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+      <div>
+        <h2 id="candName" style="color: var(--navy-900); font-size: 1.5rem;">Candidate</h2>
+        <div id="candContact" style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem;"></div>
+        <div id="fileMeta" style="font-size: 0.82rem; color: var(--purple-600); margin-top: 0.35rem; font-weight: 500;"></div>
+      </div>
+      <div style="text-align: right;">
+        <div style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Overall Score</div>
+        <div style="font-size: 2.4rem; font-weight: 800; color: var(--purple-600); line-height: 1.1;">
+          <span id="overallScore">0</span><span style="font-size: 1.1rem; color: var(--text-muted);"> / 100</span>
+        </div>
+        <span id="overallRating" class="badge badge-purple" style="margin-top: 0.3rem;">Evaluating</span>
+      </div>
+    </div>
+
+    <div style="margin-top: 1.1rem; display: flex; flex-wrap: wrap; gap: 0.65rem;">
+      <a href="/api/report/{{ analysis_id }}/pdf" class="btn btn-primary">Download PDF Report</a>
+      <a href="/job-match?analysis_id={{ analysis_id }}" class="btn btn-secondary">Match Against Job Description</a>
+      <button type="button" id="toggleRawBtn" class="btn btn-secondary">Toggle Extracted Text</button>
+    </div>
+
+    <div class="disclaimer-box" id="disclaimerText"></div>
+  </div>
+
+  <!-- Raw Text Collapsible -->
+  <div id="rawTextCard" class="card hidden" style="margin-bottom: 1.5rem;">
+    <div class="card-header">
+      <h3 class="card-title">Extracted Resume Text</h3>
+    </div>
+    <div class="extracted-preview" id="rawTextContent"></div>
+  </div>
+
+  <!-- Charts Row -->
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Score Breakdown</h3>
+        <span class="badge badge-navy">100-Point Rubric</span>
+      </div>
+      <div class="chart-box" style="margin-bottom: 1rem;">
+        <canvas id="scoreBreakdownChart"></canvas>
+      </div>
+      <div id="progressBars"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Skill Distribution by Category</h3>
+        <span class="badge badge-purple" id="totalSkillsBadge">0 skills</span>
+      </div>
+      <div class="chart-box">
+        <canvas id="skillPieChart"></canvas>
+      </div>
+      <div style="margin-top: 1rem;">
+        <strong style="font-size: 0.86rem;">Programming Languages:</strong>
+        <div class="tag-cloud" id="progLangTags" style="margin-top: 0.45rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Skills & Extracted Details -->
+  <div class="card" style="margin-bottom: 1.5rem;">
+    <div class="card-header">
+      <h3 class="card-title">Identified Technical Skills</h3>
+    </div>
+    <div id="categorizedSkills"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Educational Qualifications</h3></div>
+      <ul id="eduList" style="padding-left: 1.2rem; font-size: 0.9rem;"></ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Internships &amp; Work Experience</h3></div>
+      <ul id="expList" style="padding-left: 1.2rem; font-size: 0.9rem;"></ul>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Projects</h3></div>
+      <ul id="projList" style="padding-left: 1.2rem; font-size: 0.9rem;"></ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Certifications &amp; Achievements</h3></div>
+      <ul id="certAchList" style="padding-left: 1.2rem; font-size: 0.9rem;"></ul>
+    </div>
+  </div>
+
+  <!-- Improvement Recommendations -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Actionable Improvement Recommendations</h3>
+      <span class="badge badge-purple">AI Suggestions</span>
+    </div>
+    <div id="recommendationsList"></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if analysis_id %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const res = await fetch("/api/analysis/{{ analysis_id }}");
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Failed to load analysis.");
+
+    const a = data.analysis;
+    const ext = a.extracted_data;
+    const scores = data.scores;
+    const personal = ext.personal_info || {};
+
+    document.getElementById("candName").textContent = a.candidate_name;
+    const contactParts = [personal.email, personal.phone, personal.linkedin, personal.github].filter(Boolean);
+    document.getElementById("candContact").textContent = contactParts.length ? contactParts.join("  •  ") : "No contact links detected";
+    document.getElementById("fileMeta").textContent = `${a.filename} (${a.file_type}) • ${a.word_count} words • Analyzed ${a.created_at}`;
+    document.getElementById("overallScore").textContent = scores.overall_score;
+    document.getElementById("overallRating").textContent = scores.rating;
+    document.getElementById("disclaimerText").textContent = scores.disclaimer;
+    document.getElementById("rawTextContent").textContent = a.raw_text;
+
+    document.getElementById("toggleRawBtn").addEventListener("click", () => {
+      document.getElementById("rawTextCard").classList.toggle("hidden");
+    });
+
+    // Breakdown Progress Bars + Bar Chart
+    const entries = Object.values(scores.breakdown);
+    document.getElementById("progressBars").innerHTML = entries.map((item) => {
+      const pct = Math.round((item.score / item.max) * 100);
+      return `
+        <div class="progress-row">
+          <div class="progress-label">
+            <span>${escapeHtml(item.label)}</span>
+            <span>${item.score} / ${item.max}</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%;"></div>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    new Chart(document.getElementById("scoreBreakdownChart").getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: entries.map((e) => e.label),
+        datasets: [{
+          label: "Score %",
+          data: entries.map((e) => Math.round((e.score / e.max) * 100)),
+          backgroundColor: ["#6d28d9", "#1e3a8a", "#7c3aed", "#2563eb", "#4f46e5", "#0f172a"],
+          borderRadius: 6,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { y: { beginAtZero: true, max: 100 } },
+        plugins: { legend: { display: false } },
+      },
+    });
+
+    // Skill Pie Chart
+    const byCat = ext.skills_by_category || {};
+    const catNames = Object.keys(byCat);
+    document.getElementById("totalSkillsBadge").textContent = `${ext.technical_skills.length} skills`;
+    if (catNames.length > 0) {
+      new Chart(document.getElementById("skillPieChart").getContext("2d"), {
+        type: "pie",
+        data: {
+          labels: catNames,
+          datasets: [{
+            data: catNames.map((c) => byCat[c].length),
+            backgroundColor: ["#6d28d9", "#1e3a8a", "#7c3aed", "#2563eb", "#4f46e5", "#0f172a"],
+          }],
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } },
+      });
+    }
+
+    // Programming languages & categorized skills
+    const langs = ext.programming_languages || [];
+    document.getElementById("progLangTags").innerHTML = langs.length
+      ? langs.map((l) => `<span class="badge badge-purple">${escapeHtml(l)}</span>`).join("")
+      : `<span style="color: var(--text-muted); font-size: 0.85rem;">None detected</span>`;
+
+    document.getElementById("categorizedSkills").innerHTML = catNames.length
+      ? catNames.map((c) => `
+          <div style="margin-bottom: 0.85rem;">
+            <div style="font-size: 0.85rem; font-weight: 700; color: var(--navy-800); margin-bottom: 0.35rem;">${escapeHtml(c)}</div>
+            <div class="tag-cloud">${byCat[c].map((s) => `<span class="badge badge-navy">${escapeHtml(s)}</span>`).join("")}</div>
+          </div>
+        `).join("")
+      : `<div class="empty-state">No technical skills matched from dictionary.</div>`;
+
+    const renderList = (elId, items, emptyText) => {
+      const el = document.getElementById(elId);
+      el.innerHTML = items && items.length
+        ? items.map((i) => `<li style="margin-bottom: 0.4rem;">${escapeHtml(i)}</li>`).join("")
+        : `<li style="color: var(--text-muted); list-style: none;">${emptyText}</li>`;
+    };
+
+    renderList("eduList", (ext.education || {}).items, "No education details detected.");
+    renderList("expList", (ext.experience || {}).items, "No internship or work experience detected.");
+    renderList("projList", (ext.projects || {}).items, "No project entries detected.");
+
+    const certAch = [
+      ...(ext.certifications || []).map((c) => `Certificate: ${c}`),
+      ...(ext.achievements || []).map((a) => `Achievement: ${a}`),
+    ];
+    renderList("certAchList", certAch, "No certifications or achievements detected.");
+
+    // Recommendations
+    const recs = a.recommendations || [];
+    document.getElementById("recommendationsList").innerHTML = recs.map((r) => {
+      const pClass = r.priority === "High" ? "badge-danger" : (r.priority === "Medium" ? "badge-warning" : "badge-success");
+      return `
+        <div style="padding: 0.9rem 1rem; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 0.75rem; background: #fafbff;">
+          <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.3rem;">
+            <span class="badge ${pClass}">${escapeHtml(r.priority)}</span>
+            <span class="badge badge-navy">${escapeHtml(r.category)}</span>
+            <strong style="color: var(--navy-900);">${escapeHtml(r.title)}</strong>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-muted);">${escapeHtml(r.detail)}</p>
+        </div>
+      `;
+    }).join("");
+
+    document.getElementById("analysisLoading").classList.add("hidden");
+    document.getElementById("analysisContent").classList.remove("hidden");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+</script>
+{% endif %}
+{% endblock %}

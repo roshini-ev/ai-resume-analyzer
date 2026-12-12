@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}Job Description Matching | AI Resume Analyzer{% endblock %}
+{% block page_heading %}Job Description Matching{% endblock %}
+
+{% block content %}
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Compare Resume with Job Description</h3>
+      <button type="button" id="sampleJdBtn" class="btn btn-secondary btn-sm">Load Sample JD</button>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="resumeSelect">Select Analyzed Resume</label>
+      <select id="resumeSelect" class="form-control">
+        <option value="">Loading saved resumes...</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="jobTitleInput">Target Job Title</label>
+      <input type="text" id="jobTitleInput" class="form-control" placeholder="e.g., Junior Python / Machine Learning Engineer" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label" for="jdTextarea">Paste Job Description</label>
+      <textarea id="jdTextarea" rows="10" class="form-control" placeholder="Paste the full job description including required skills, tools, and responsibilities..."></textarea>
+    </div>
+
+    <button type="button" id="runMatchBtn" class="btn btn-primary" style="width: 100%;">Calculate Compatibility Score</button>
+
+    <div id="matchLoading" class="loading-box hidden">
+      <div class="spinner"></div>
+      <div>Computing TF-IDF cosine similarity &amp; skill gap...</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Compatibility Results</h3>
+      <span class="badge badge-purple" id="compatBadge">Ready</span>
+    </div>
+
+    <div id="matchEmpty" class="empty-state">
+      Select an analyzed resume and paste a job description to see compatibility percentage, matched skills, missing skills, and learning suggestions.
+    </div>
+
+    <div id="matchResults" class="hidden">
+      <div style="text-align: center; padding: 1rem; background: #f8fafc; border-radius: 10px; margin-bottom: 1rem;">
+        <div style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Overall Compatibility</div>
+        <div style="font-size: 2.5rem; font-weight: 800; color: var(--purple-600);" id="compatScore">0%</div>
+        <div style="font-size: 0.85rem; color: var(--navy-700);" id="subMetrics"></div>
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <h4 style="font-size: 0.9rem; margin-bottom: 0.45rem; color: var(--success);">Matched Skills</h4>
+        <div class="tag-cloud" id="matchedSkillsTags"></div>
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <h4 style="font-size: 0.9rem; margin-bottom: 0.45rem; color: var(--danger);">Missing Required Skills</h4>
+        <div class="tag-cloud" id="missingSkillsTags"></div>
+      </div>
+
+      <div>
+        <h4 style="font-size: 0.9rem; margin-bottom: 0.45rem; color: var(--purple-600);">Recommended Skills to Learn</h4>
+        <div class="tag-cloud" id="recommendedSkillsTags"></div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const preselectedId = {{ analysis_id|tojson }};
+
+document.addEventListener("DOMContentLoaded", async () => {
+  const select = document.getElementById("resumeSelect");
+  try {
+    const res = await fetch("/api/history");
+    const data = await res.json();
+    if (!data.success || !data.analyses.length) {
+      select.innerHTML = `<option value="">No resumes analyzed yet — upload one first</option>`;
+      return;
+    }
+    select.innerHTML = data.analyses.map((a) => `
+      <option value="${a.id}" ${preselectedId === a.id ? "selected" : ""}>
+        #${a.id} — ${escapeHtml(a.candidate_name)} (${escapeHtml(a.filename)}, Score: ${a.overall_score})
+      </option>
+    `).join("");
+  } catch (err) {
+    showToast("Could not load resume list.", "error");
+  }
+});
+
+document.getElementById("sampleJdBtn").addEventListener("click", () => {
+  document.getElementById("jobTitleInput").value = "Junior Python & ML Developer";
+  document.getElementById("jdTextarea").value =
+    "We are seeking a Junior Python & Machine Learning Developer to build data-driven web applications. " +
+    "Required skills: Python, Flask, Scikit-learn, Pandas, NumPy, SQL, PostgreSQL, REST API, Git, and Docker. " +
+    "Experience with NLP, TF-IDF, JavaScript, HTML5, CSS3, and AWS or Render deployment is a strong plus.";
+});
+
+document.getElementById("runMatchBtn").addEventListener("click", async () => {
+  const analysis_id = document.getElementById("resumeSelect").value;
+  const job_title = document.getElementById("jobTitleInput").value.trim();
+  const job_description = document.getElementById("jdTextarea").value.trim();
+
+  if (!analysis_id) {
+    showToast("Please upload and select a resume first.", "error");
+    return;
+  }
+  if (job_description.length < 20) {
+    showToast("Please enter a job description (at least 20 characters).", "error");
+    return;
+  }
+
+  document.getElementById("matchLoading").classList.remove("hidden");
+  document.getElementById("runMatchBtn").disabled = true;
+
+  try {
+    const res = await fetch("/api/job-match", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ analysis_id: Number(analysis_id), job_title, job_description }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || "Matching failed.");
+
+    const m = data.match_result;
+    document.getElementById("matchEmpty").classList.add("hidden");
+    document.getElementById("matchResults").classList.remove("hidden");
+    document.getElementById("compatScore").textContent = `${m.compatibility_score}%`;
+    document.getElementById("compatBadge").textContent = `${m.compatibility_score}% Match`;
+    document.getElementById("subMetrics").textContent =
+      `Skill Match: ${m.skill_match_score}%  |  TF-IDF Text Similarity: ${m.tfidf_similarity}%`;
+
+    const renderTags = (id, list, cls, emptyMsg) => {
+      const el = document.getElementById(id);
+      el.innerHTML = list.length
+        ? list.map((s) => `<span class="badge ${cls}">${escapeHtml(s)}</span>`).join("")
+        : `<span style="color: var(--text-muted); font-size: 0.85rem;">${emptyMsg}</span>`;
+    };
+
+    renderTags("matchedSkillsTags", m.matched_skills, "badge-success", "No overlapping skills detected.");
+    renderTags("missingSkillsTags", m.missing_skills, "badge-danger", "No missing required skills!");
+    renderTags("recommendedSkillsTags", m.recommended_skills, "badge-purple", "Your skill set covers the listed requirements.");
+
+    showToast("Job description compatibility calculated!", "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    document.getElementById("matchLoading").classList.add("hidden");
+    document.getElementById("runMatchBtn").disabled = false;
+  }
+});
+</script>
+{% endblock %}

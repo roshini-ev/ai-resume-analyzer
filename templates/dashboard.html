@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | AI Resume Analyzer{% endblock %}
+{% block page_heading %}Dashboard Overview{% endblock %}
+
+{% block content %}
+<div class="hero-banner">
+  <div>
+    <h2>Welcome to AI Resume Analyzer</h2>
+    <p>Upload a PDF or DOCX resume to extract skills, compute a 100-point score, match job descriptions, and export PDF reports.</p>
+  </div>
+  <a href="{{ url_for('upload_page') }}" class="btn btn-light">Upload &amp; Analyze Resume</a>
+</div>
+
+<div class="grid-4">
+  <div class="card stat-card">
+    <span class="stat-label">Total Resumes Analyzed</span>
+    <span class="stat-value" id="statTotalResumes">0</span>
+    <span class="stat-hint">Stored in SQLite</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-label">Average Resume Score</span>
+    <span class="stat-value" id="statAvgScore">0</span>
+    <span class="stat-hint">Out of 100 points</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-label">Highest Score</span>
+    <span class="stat-value" id="statHighScore">0</span>
+    <span class="stat-hint">Top evaluated resume</span>
+  </div>
+  <div class="card stat-card">
+    <span class="stat-label">Job Matches Run</span>
+    <span class="stat-value" id="statTotalMatches">0</span>
+    <span class="stat-hint">TF-IDF + Skill Match</span>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Most Frequently Detected Skills</h3>
+      <span class="badge badge-purple">Top Skills</span>
+    </div>
+    <div class="chart-box" id="skillsChartWrap">
+      <canvas id="topSkillsChart"></canvas>
+    </div>
+    <div id="skillsEmpty" class="empty-state hidden">
+      No skill data yet. Upload a resume to see skill analytics.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title">Recent Resume Scores</h3>
+      <span class="badge badge-navy">Latest 5</span>
+    </div>
+    <div class="chart-box" id="scoresChartWrap">
+      <canvas id="recentScoresChart"></canvas>
+    </div>
+    <div id="scoresEmpty" class="empty-state hidden">
+      No scored resumes yet. Upload a resume to generate charts.
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Recent Analysis History</h3>
+    <a href="{{ url_for('history_page') }}" class="btn btn-secondary btn-sm">View All History</a>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Candidate</th>
+          <th>File</th>
+          <th>Score</th>
+          <th>Analyzed At</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="recentTableBody">
+        <tr>
+          <td colspan="5" class="empty-state">Loading recent analyses...</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const res = await fetch("/api/dashboard");
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || "Failed to load dashboard");
+
+    const stats = data.stats;
+    document.getElementById("statTotalResumes").textContent = stats.total_resumes;
+    document.getElementById("statAvgScore").textContent = `${stats.average_score}`;
+    document.getElementById("statHighScore").textContent = `${stats.highest_score}`;
+    document.getElementById("statTotalMatches").textContent = stats.total_matches;
+
+    // Top Skills Pie/Doughnut Chart
+    if (stats.top_skills && stats.top_skills.length > 0) {
+      const ctx = document.getElementById("topSkillsChart").getContext("2d");
+      new Chart(ctx, {
+        type: "doughnut",
+        data: {
+          labels: stats.top_skills.map((s) => s.skill),
+          datasets: [{
+            data: stats.top_skills.map((s) => s.count),
+            backgroundColor: [
+              "#6d28d9", "#1e3a8a", "#7c3aed", "#2563eb", "#4f46e5",
+              "#0f172a", "#9333ea", "#3b82f6", "#6366f1", "#475569"
+            ],
+            borderWidth: 1,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "right" } },
+        },
+      });
+    } else {
+      document.getElementById("skillsChartWrap").classList.add("hidden");
+      document.getElementById("skillsEmpty").classList.remove("hidden");
+    }
+
+    // Recent Scores Bar Chart
+    if (stats.recent_analyses && stats.recent_analyses.length > 0) {
+      const recentReversed = [...stats.recent_analyses].reverse();
+      const ctx2 = document.getElementById("recentScoresChart").getContext("2d");
+      new Chart(ctx2, {
+        type: "bar",
+        data: {
+          labels: recentReversed.map((r) => r.candidate_name),
+          datasets: [{
+            label: "Score / 100",
+            data: recentReversed.map((r) => r.overall_score),
+            backgroundColor: "#6d28d9",
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, max: 100 } },
+          plugins: { legend: { display: false } },
+        },
+      });
+    } else {
+      document.getElementById("scoresChartWrap").classList.add("hidden");
+      document.getElementById("scoresEmpty").classList.remove("hidden");
+    }
+
+    // Recent Table
+    const tbody = document.getElementById("recentTableBody");
+    if (!stats.recent_analyses.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No resumes analyzed yet. <a href="/upload">Upload your first resume</a>.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = stats.recent_analyses.map((item) => `
+      <tr>
+        <td><strong>${escapeHtml(item.candidate_name)}</strong></td>
+        <td>${escapeHtml(item.filename)} <span class="badge badge-navy">${escapeHtml(item.file_type)}</span></td>
+        <td><span class="badge ${scoreBadgeClass(item.overall_score)}">${item.overall_score} / 100</span></td>
+        <td>${escapeHtml(item.created_at)}</td>
+        <td>
+          <a href="/analysis/${item.id}" class="btn btn-secondary btn-sm">View Report</a>
+          <a href="/job-match?analysis_id=${item.id}" class="btn btn-primary btn-sm">Match JD</a>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
+});
+</script>
+{% endblock %}
